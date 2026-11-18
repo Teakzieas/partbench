@@ -11,6 +11,7 @@ import { exportStem } from '../../app/exports'
 import { round4, roundTo } from '../../core/round'
 import { canCutAlong, isWorldAxis, tiltOf, worldPlaneName, type SectionRef } from '../../core/section/frame'
 import type { Vec3 } from '../../core/types'
+import { useComb } from '../../state/combStore'
 import { useDeviation } from '../../state/deviationStore'
 import { usePrefs } from '../../state/prefsStore'
 import { sectionViewFrames, useSectionView } from '../../state/sectionViewStore'
@@ -25,7 +26,7 @@ import { arr, bool, enumOf, int, num, obj, oneOf, vec3, type JsonSchema } from '
 import { publicWorkspace } from '../state'
 import { CommandError, type Command } from '../types'
 import { applyShow, settleShown, viewToggles, whyNotShown, type ShowApplied, type ViewToggle } from '../viewToggles'
-import { nextFrame, waitFor } from './common'
+import { mapSettledOrMeasuring, nextFrame, waitFor } from './common'
 
 const VIEWS: readonly StandardView[] = ['iso', 'iso-front-left', 'iso-rear-left', 'iso-rear-right', 'top', 'bottom', 'front', 'rear', 'left', 'right']
 
@@ -52,7 +53,7 @@ const fitSchema = bool('Fit everything shown into the frame, keeping the directi
 /** The app's own toggles: what the scene draws of the session. The scan
  *  and the reference go through the Deviation workspace's own switches
  *  while it is on screen, so its effects do not put them straight back. */
-function baseToggles(scene: SceneManager): ViewToggle[] {
+export function baseToggles(scene: SceneManager): ViewToggle[] {
   const onDeviation = () => useShell.getState().workspace === 'deviation'
   return [
     {
@@ -70,15 +71,21 @@ function baseToggles(scene: SceneManager): ViewToggle[] {
     { key: 'sections', description: 'the sections cut through the scan', shown: () => scene.sectionsShown(), show: (on) => scene.setSectionsShown(on) },
     { key: 'elements', description: 'the measured elements and dimensions drawn on the part', shown: () => scene.elementsShown(), show: (on) => scene.setElementsShown(on) },
     { key: 'labels', description: 'the name tags and readouts over the part', shown: () => scene.labelsShown(), show: (on) => scene.setLabelsVisible(on) },
+    // One comb for both views, as its switch in either panel is.
+    { key: 'comb', description: 'the curvature comb along the sections and the 2D sheet’s edges and curves (flat.curvature reads it in numbers)', shown: () => useComb.getState().on, show: (on) => useComb.getState().setOn(on) },
+    // The Deviation workspace's map, under the key Reverse engineer's map
+    // has, so the one call reads in both (issue 42): its Map switch — off,
+    // the bare surface, the map still measured.
+    { key: 'map', description: 'the deviation map painted on the part (the Deviation workspace’s Map switch)', applies: onDeviation, shown: () => useDeviation.getState().showMap, show: (on) => useDeviation.getState().setShowMap(on) },
   ]
 }
 
-const BASE_KEYS = ['scan', 'reference', 'sections', 'elements', 'labels']
+const BASE_KEYS = ['scan', 'reference', 'sections', 'elements', 'labels', 'comb', 'map']
 
 const showSchema = (): JsonSchema => ({
   type: 'object',
   description:
-    'Keys to show (true) or put away (false): scan, reference, sections, elements (with dimensions), labels, and a workspace’s own (view.set lists every key standing now).',
+    'Keys to show (true) or put away (false): scan, reference, sections, elements (with dimensions), labels, comb (the curvature comb), map (the deviation map, in Deviation and in Reverse engineer), and a workspace’s own (view.set lists every key standing now).',
   properties: Object.fromEntries(BASE_KEYS.map((k) => [k, bool()])),
 })
 
@@ -320,6 +327,14 @@ const render: Command<{ width?: number; height?: number; view?: StandardView; vi
         await nextFrame(scene)
       }
       await sectioned(scene, section)
+      // The map in the picture, and what is said of it, is the one measured
+      // for what the view was just told, not the one before it. Only the
+      // deviation workspace pictures it, and the wait shares the picture's
+      // budget: past it, the picture is taken with the map said to be still
+      // being measured (describeMapPainted) rather than not taken at all.
+      if (useShell.getState().workspace === 'deviation') {
+        await mapSettledOrMeasuring(scene, Math.max(0, SHOW_WAIT_MS - (Date.now() - started)))
+      }
       const pictured = views ? await sheetOfViews(scene, views, width, height, show) : await picture(scene, width, height, view, show)
       // A sheet of views fits each; otherwise only fit: true does.
       const framed = framing(scaleOf(scene), frame, Boolean(views) || (!frame && fit === true))
@@ -434,6 +449,7 @@ export function describeMapPainted(painted: MapPainted): Record<string, unknown>
   const none = (mapWhy: string) => ({ map: null, mapWhy })
   if (!d.showMap) return none('the map switch is off — deviation.settings { show: true } puts it on.')
   if (d.source === 'element') {
+    if (d.elementStatus === 'running') return none('the map against the element is still being measured — ask again in a moment.')
     if (d.elementStatus !== 'ready') return none('no map against an element is measured — deviation.set_target measures one.')
   } else {
     if (!d.nominalName) return none('no reference part is open — deviation.open_reference, then deviation.align.')

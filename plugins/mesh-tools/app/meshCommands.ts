@@ -147,7 +147,20 @@ const regionSchema = (what: string): JsonSchema =>
 /** The vertices a region holds, of the mesh the workspace works on. */
 async function regionVertices(region: RegionIn): Promise<Uint32Array> {
   if (region === 'marked') {
-    const vertices = requireScene('A region marked on the part').paintedVertices()
+    const scene = requireScene('A region marked on the part')
+    // The marking is numbered by the mesh on screen in the scan's place:
+    // the edited copy only while Mesh Tools is on screen, the scan in use
+    // under every other workspace. Taken off the other one, its numbers
+    // would name different vertices of the copy.
+    if (scene.showingEdited() !== (m().copyTriangles !== null)) {
+      throw new CommandError(
+        'invalid_state',
+        m().copyTriangles !== null
+          ? 'The marking on screen is on the scan in use, not on the edited copy the tools work on — put Mesh Tools on screen (workspace.set { workspace: "mesh" }) and mark again, or name the region with a box, a sphere or vertices.'
+          : 'The marking on screen is on an edited copy that is gone — mark again, or name the region with a box, a sphere or vertices.',
+      )
+    }
+    const vertices = scene.paintedVertices()
     if (vertices.length === 0) {
       throw new CommandError('invalid_state', 'Nothing is marked on the part — mark it with mesh.mark, or name the region with a box, a sphere or vertices.')
     }
@@ -564,6 +577,23 @@ const smooth: Command<{ size?: number; limit?: number; keepEdges?: boolean; regi
   },
 }
 
+const densify: Command<{ maxEdge?: number }> = {
+  name: 'densify',
+  title: 'Densify the mesh',
+  description:
+    'Cut the triangles until no edge is longer than maxEdge, the surface unchanged: every new vertex is an edge’s middle, on the facet it was cut from, and the mesh stays as closed as it was. For an STL exported from CAD, whose vertices lie only on its edges and rims (scan.qa’s tessellation.sparse): a segmentation, a seeded fit or a section fit finds points inside its faces only after it — scan.qa’s densifyTo is the length to give. A scan needs none. maxEdge defaults to the panel’s, a hundredth of the part to start. Edits the copy. One undo step. Returns the edit (maxEdge, the vertices added, the triangles now) and the mesh after it.',
+  input: obj({ maxEdge: sizeIn('No edge longer than this, mm.') }),
+  history: false,
+  run: async ({ maxEdge }) =>
+    editAnswer(
+      await step('densify', 'Densifying', async () => {
+        inHand('densify')
+        if (maxEdge !== undefined) m().setDensifyEdge(maxEdge)
+        return session().densifyScan({ inStep: true })
+      }, true),
+    ),
+}
+
 const offset: Command<{ direction: OffsetDirection; distance: number; region?: RegionIn }> = {
   name: 'offset',
   title: 'Shrink or expand',
@@ -869,7 +899,7 @@ const exportPart: Command<{ part: 'edited' | 'reduced' | 'piece'; format?: MeshF
 
 /** The workspace's commands, in the order a cleanup goes: what is there,
  *  islands and marked surface off, the normals the right way, the cut, a
- *  mirror, the holes, smoothing, a shrink
+ *  mirror, the holes, smoothing, densifying, a shrink
  *  or an expansion, a boolean, the shell, a wrap, and the reduction last. */
 export const meshCommands = [
   parts,
@@ -884,6 +914,7 @@ export const meshCommands = [
   mirror,
   fillHoles,
   smooth,
+  densify,
   offset,
   boolean,
   shell,

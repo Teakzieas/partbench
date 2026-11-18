@@ -5,7 +5,496 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
-## Unreleased
+## 0.11.2 — 2026-11-11
+
+- **Curvature comb** (2026-11-11, issue 64). Where does a fillet start, and
+  is it an arc at all? A checkbox under the edges in 2D Measure, and under
+  the sections in 3D Measure, draws a curvature comb along every edge: a
+  section's cut, an image's detected edges, a shadow's outline, and every
+  arc, circle and spline fitted on the sheet — on the sheet, and standing
+  in each section's plane on the part, the area under the teeth filled
+  faintly. The teeth are sized to the edge's own rounds, not to the
+  section's length, with a slider to scale them. A true arc's teeth are all
+  one length; a blend that is no arc grows and shrinks them. Scanned edges are
+  read smoothed over a length you set (2 mm by default), with the arc's
+  shrinkage taken back so a round reads its true radius; fitted curves are
+  exact. On the sheet the radius under the cursor is read off, convex or
+  concave, and an agent reads the comb in numbers with `flat.curvature`.
+  Off by default. Thanks to shdwx-dev.
+- **The other workspaces say when Mesh Tools has an edited copy waiting**
+  (2026-11-10, issue 128). An edit in Mesh Tools works on a copy of the
+  scan, and the other workspaces go on measuring the scan as it was; only
+  Mesh Tools said so. Now 3D Measure, Deviation, Thickness and Reverse
+  engineer say it on their stage too, with the number of edits, Show to go
+  to the copy and Use for analysis to take it into use from there. The
+  note can be put away, and comes back after the next edit. Thanks to
+  ImagineerNL.
+- **Right-click menus on list rows** (2026-11-10, pull request 131). A
+  right click on an element, dimension or tolerance row opens a menu with
+  Edit, Hide or Show in viewport and Delete, and on a dimension or
+  tolerance Copy reading too. A pinned reading's offers Copy reading, Copy
+  position and Remove pin. The Reverse engineer's feature rows keep the
+  menu they had. The browser's own right-click menu is no longer offered
+  elsewhere in the app, as it already was not over the viewport, but it
+  stays in text fields and over selected text. Thanks to Jozkah.
+- **Dropdowns in the app's own look** (2026-11-10, pull request 130). In
+  Chrome and Edge, a dropdown's list opens in the panel's colours, with the
+  option under the pointer in the accent colour, the chosen one in bold and
+  groups headed in small capitals, as the reference pickers already were:
+  in the panel, the dialogs, the Reverse engineer and Mesh Tools alike.
+  Escape closes the open list and leaves the box under it as it was. Other
+  browsers keep their own list. Thanks to Jozkah.
+- **Densify keeps a large mesh closed** (2026-11-10, pull request 120).
+  Densify told a long edge's middle by a key that is not exact past vertex
+  2,097,152, so on a mesh with more vertices two edges could share one
+  middle: a vertex off its edge and a crack where the triangles on it no
+  longer met. It keys edges the way the open-edge check and the volume
+  error have since 0.9.8. Thanks to kevbart for finding it.
+- **The agent's stale-tools note says what brings the current tools**
+  (2026-11-10, issue 134, scanruler-mcp 0.6.4). When the page was
+  updated while the AI app ran, `scanruler_status` told the agent to start
+  a new chat for the current tools. In Claude Desktop that never helps: the
+  app keeps one server for as long as it runs and does not list the tools
+  again. The note now says to quit the app completely and open it again,
+  and that `scanruler_batch` meanwhile runs any of the page's tools by name;
+  the connector's README says so too. Thanks to MarekO321.
+
+## 0.11.1 — 2026-11-09
+
+- **Mesh Tools' booleans, Hollow and Trim to scan work on scanruler.com
+  again** (2026-11-09, issues 123 and 126). Since the Content-Security-Policy
+  of 0.9.10, the hosted app refused them with "call to Function() blocked by
+  CSP": the mesh boolean they run on builds part of itself from strings,
+  and only the Reverse engineer's workers were allowed that. The mesh
+  worker is now too, in the hosted app and in the Docker image, and every
+  build is checked for a worker that needs it and is not allowed it.
+  Thanks to SphaeroX and jarmosaari for reporting it.
+- **A fit told what surface it is after opens again with the project**
+  (2026-11-09, issue 125). An element fitted with side, radius, axis or
+  within (element.fit) kept only its seeds, so on opening the project its
+  surface was grown from the seeds alone. A small bore beside a large curved
+  face was not found, and project.load answered "failed" for a project that
+  had opened. The guide is now part of the element and the project file,
+  moves and scales with the part, and every re-fit uses it again. And an
+  element whose surface is not found again no longer fails the open: its
+  saved fit stands, the status line names it, and project.load answers with
+  the session and a warning. Projects saved before keep opening as they did,
+  with no guide. Thanks to raxarot for the careful report.
+
+## 0.11.0 — 2026-11-09
+
+- **A 2D note stays where it was placed** (2026-11-09, pull request 70).
+  Once the Reverse engineer had loaded, a text note on the 2D sheet was
+  drawn 34 px right of and 17 px above the point clicked, and a long one
+  was cut short: the Reverse engineer's note pins shared the 2D note's
+  style. The pins now have their own. Thanks to Greg-J for finding it.
+- **A DXF with a line break in a name or note opens** (2026-11-09, issue
+  34). A note, element name or title holding a line break, as an agent or
+  a project can give one, was written into the DXF as it was, and CAD read
+  the rest of the file as nonsense. The break is now a space, as the sheet
+  and the SVG show it.
+- **STEP export of a torus alone, and a plain-ASCII STEP** (2026-11-09,
+  issue 34). Measured elements that were only tori were filed in the STEP
+  as curves rather than surfaces. And the file's product description held a
+  dash outside ASCII, which a strict reader can refuse; it is a plain
+  hyphen now.
+- **A project from a newer ScanRuler says so** (2026-11-09, issue 34).
+  Projects are saved in version 2 of the file format now, so 0.10.2 and
+  older turn them away with "saved by a newer version, please reload"
+  instead of opening them with the newest constructions failed and
+  everything built on them. From here on, a project holding an element
+  kind, a way of making an element or a dimension type the open build does
+  not know is turned away the same way, naming it, while a project that
+  uses none of them still opens. Projects saved before open as they did.
+- **The agent link says why it is still waiting** (2026-11-09, issue 100).
+  The chip said "listening" whatever held it up. When the browser takes
+  more than three seconds to let the page reach the agent's server, which
+  is most often its question whether the site may reach apps on this
+  computer, Settings → Agents and the chip's tip now say so and how to
+  allow it. When nothing answers on the port, they say so, with how to
+  start the connector and the `--serve` page for Safari. Thanks to Leafy1.
+- **scanruler-mcp fixes** (2026-11-09, issue 34, scanruler-mcp 0.6.3).
+  - The self-update ran npm from the system's temporary folder, where on a
+    computer shared with others someone could leave a scanruler-mcp that
+    would then run as you. It runs from a folder of its own in the
+    server's settings folder now.
+  - A second copy of the server, finding the port taken, waited for ever
+    for an answer from what held it. It gives up after five seconds and
+    says the port is taken, and only a scanruler-mcp turning it away
+    counts as a refusal.
+
+## 0.10.2 — 2026-11-09
+
+- **A project with an oddly named file opens again** (2026-11-09, pull
+  request 121). A scan, reference or image whose name had no extension, or
+  one with a character such as "é" in it, went into the project under a
+  name the project then refused: it saved, and would not open. Such a file
+  is now saved under a name that opens, and a save refuses rather than
+  write one that would not. Thanks to Jozkah.
+- **A damaged 2D sheet in a project is refused on open** (2026-11-09, pull
+  request 121). A project whose 2D sheet had a malformed alignment, mirror,
+  count or note was taken in and crashed when the sheet was drawn. It is
+  now refused, naming what is wrong. Thanks to Jozkah.
+- **Binary STL files that begin with "solid" open** (2026-11-09, pull
+  request 122). A binary STL whose exporter wrote "solid" at the start of
+  its header and left extra bytes at the end was taken for a text STL and
+  opened empty. Thanks to Jozkah.
+- **Tracking lines from a line's start, and from more points** (2026-11-09,
+  issue 107). A line drawn from one centre to where it stood level with it
+  and upright with another got only one dashed tracking line: the sketch
+  kept the last two points passed over, and passing a circle's quadrant on
+  the way pushed a wanted one out. It now keeps six, and the start of the
+  line in hand is always tracked. Thanks to SphaeroX.
+
+## 0.10.1 — 2026-11-09
+
+- **Form tolerances read the narrowest zone** (2026-11-09, pull request
+  116). Flatness, cylindricity, sphericity and circularity were read as the
+  spread of the points about the best fit, which is never narrower than the
+  tolerance zone and can be a good deal wider, so a good part could fail.
+  They now read the minimum zone: the narrowest pair of parallel planes,
+  concentric spheres, coaxial cylinders or concentric circles that holds the
+  points the fit kept. The detail gives the spread about the best fit
+  beside it. Thanks to Jozkah.
+- **An alignment follows the plane it reads** (2026-11-09, pull request
+  117). An element aligned to a constructed plane made after it read the
+  plane before the plane was worked out again, and kept its old direction.
+  Elements are now settled after what they rest on. Thanks to Jozkah.
+- **A section on a part's bottom face cuts** (2026-11-09, pull request 117).
+  A section plane laid on the bottom face, square to the walls, gave an
+  empty cut, while the same plane on the top face gave the outline. Both
+  now cut. Thanks to Jozkah.
+- **Mesh Tools edits only a marking made on its copy** (2026-11-09, pull
+  request 118). A mesh command given the marked region while another
+  workspace was on screen took the marking off the scan and applied it to
+  the edited copy, changing other parts of the copy. It now refuses and asks
+  to mark again with Mesh Tools on screen. Thanks to Jozkah.
+- **XYZ export of very large scans** (2026-11-09, pull request 119).
+  Exporting a scan of about ten million points or more as an XYZ point
+  cloud failed; it is now written in pieces. Thanks to Jozkah.
+- **A lighter volume error on large references** (2026-11-09, pull request
+  119). Naming the reference triangle under each region built a full
+  measuring surface over the reference and a table back to its order; a
+  lean search tree in the reference's own order now does it, in less time
+  and memory. Thanks to Jozkah.
+- **A tube at any angle reads as open** (2026-11-09, pull request 117).
+  0.10.0 stopped a scan shaped like a tube open at both ends being taken
+  for closed, but one lying close to a diagonal of the axes still was. Each
+  opening is now measured on its own, whichever way it faces. Thanks to
+  Jozkah.
+
+## 0.10.0 — 2026-11-09
+
+- **The rest of the second code review's bugs** (2026-11-09, issue 34),
+  most of them in the Reverse engineer. Thanks to Jozkah for finding them.
+  - **Measurements and files:** a scan shaped like a tube open at both ends
+    is no longer taken for closed and given a volume centroid; the volume
+    error no longer fails on a reference past 16.7 million triangles.
+  - **2D Measure:** a construction can be built from an element made after
+    it; an edge fit on a calibrated sheet no longer keeps strays a third of
+    a millimetre off the edge; edge detection needs less than half the
+    memory, so very large scans open.
+  - **Viewer:** the brush no longer marks surface the section view has cut
+    away; the deviation map on the reference and the volume regions are cut
+    with the reference, and the view can turn about them.
+  - **Reverse engineer, sketches and parameters:** sketch ends a hair apart
+    always meet, so their region closes; Enter in a picture's Scale field
+    uses the length just typed; a sketch drawn a degree or two turned is
+    offered parallel and perpendicular, not only level and upright; an
+    expression no longer misreads names like `constructor`, and a decimal
+    comma says that the decimal point is a dot.
+  - **Reverse engineer, building:** which piece of a split or trim lies on
+    the scan is judged by area again; a combine is checked the same way on
+    every computer, however fast; Move face's edit lets go of the
+    expression of what it moved, so the next change does not move it back;
+    a datum alignment carries every face and edge the features name, so
+    rounds, shells and drafts still find theirs; a crash inside the CAD
+    kernel stops everything still running on it.
+  - **Reverse engineer, patch networks:** a closed network with a
+    T-junction closes into a solid; the ties next to a corner hold the
+    same spacing as the rest; patch actions wait for the build that
+    numbers the patches.
+- **More ways to construct points, lines and planes** (2026-11-08, issues
+  45 and 46). Under Create element, 3D Measure now also builds:
+  - points: the centre of a sphere, circle or torus; where three planes
+    meet; where two lines or axes cross; a point dropped onto a plane;
+  - lines: square to a plane through a point; a line or a feature's axis
+    laid onto a plane; a line from coordinates; and the axis of a cone,
+    torus or circle as well as a cylinder's;
+  - planes: parallel to a plane through a point; normal to a line through a
+    point; at an angle about an axis; through a line and square to a plane;
+    through two lines; tangent to a sphere or a cylinder on the side facing
+    a point.
+
+  Measured lines never cross exactly, so the two that need crossing lines
+  take a Max gap (0.1 mm to start with) and refuse lines that pass further
+  apart, rather than putting the nearest approach in place of an
+  intersection; parallel, coincident and square-on cases say why they have
+  no answer. A torus now stands for its ring's centre wherever a point is
+  asked for. Constructions stay linked to what they are built from — a
+  constructed row says so when you point at it — and Unlink from its
+  sources, in its box (element.unlink for an agent), freezes one where it
+  stands. Thanks to SteemSucker for both issues.
+- **A new dimension or tolerance starts over an empty box** (2026-11-08).
+  Add dimension and Add tolerance leave an empty box open for the next one,
+  and that empty box greyed out New tolerance, New dimension and the edit
+  keys on every row until it was cancelled. An empty box is no longer in the
+  way; one with something in it still is.
+- **A two-finger pan keeps up with the fingers** (2026-11-08). The first
+  move of a two-finger gesture only set where it started, so a pan or pinch
+  lost that move's travel and lagged the hand. It now starts where the
+  fingers land.
+- **Opening a scan, a reference or an image asks before it replaces your
+  work** (2026-11-08). A new scan clears the elements, dimensions and
+  sections measured on the one in place; a new reference the best-fit
+  alignment to the old one and the pins on its map; a new image what was
+  measured on the image sheet. Opening one from the panel, by drag and drop,
+  as the sample or from a link did so without a word. It now asks first when
+  there is something to lose. The idea came from Greg-J's pull request 23.
+- **Keys stay with an open dialog** (2026-11-08, issue 34). With Settings,
+  the imprint or another dialog open, Enter, a middle click and the view
+  keys still acted on the workspace behind it: Enter could press "Align
+  automatically" behind Settings. The units question no longer opens the
+  file on Enter with Cancel focused, and Escape stops a running best fit
+  from the Reverse engineer as it does elsewhere. Thanks to Jozkah, and to
+  Greg-J for the units question (pull request 22).
+- **Smooth zoom on a trackpad** (2026-11-08, issue 34). Each scroll event
+  zoomed a full step, so a trackpad jumped, and a sideways swipe zoomed out.
+  The zoom now follows how far you scroll, one mouse notch as before, and a
+  sideways swipe does nothing. Thanks to Jozkah.
+- **Extend grips can be dragged by touch** (2026-11-08, issue 34). A grip
+  had to be hovered before it could be taken, which a finger never does.
+  Thanks to Jozkah.
+- **Undo is left alone by an agent's pictures and readings** (2026-11-08,
+  issue 34). A picture with the scan or the map put away, or a volume
+  reading, went through the same switches as a click and recorded undo
+  steps, which also cleared redo. An agent's undo with a sketch open is
+  refused instead of stepping the sketch's own history. Thanks to Jozkah.
+- **A Reverse engineer model kept safe in three more places** (2026-11-08,
+  issue 34). A model rolled back to its first feature counted as empty, so a
+  project could be opened over it without a warning. A build still running
+  when every feature was deleted brought the bodies back when it finished.
+  An edit an agent was refused still hid or suppressed the feature. Thanks
+  to Jozkah.
+- **A huge scan is drawn whole while it turns, unless it turns slowly**
+  (2026-11-08). The coarser copy 0.9.10 drew while the view moves, for every
+  scan of more than 400,000 triangles, made the part flicker between two
+  looks. It is now drawn only once the full scan has been seen to turn at
+  under 20 frames a second, and then for that scan until another is opened.
+- **No black specks on a huge scan while the view turns** (2026-11-08).
+  The coarser copy a scan of more than 400,000 triangles is drawn from while
+  the view moves (new in 0.9.10) showed black specks all over the part until
+  the view held still. On a thin wall it built triangles of one skin on
+  corners of the other, lit from inside the part, and elsewhere it turned
+  some triangles over. The copy now keeps the two sides of a wall apart and
+  every triangle facing the way the scan does.
+- **A reading shown equal to its limit passes** (2026-11-08, issue 34). A
+  value printed as 12.050 mm against a top limit of 12.050 mm could still
+  FAIL, by "0.000 mm", because the verdict judged the digits the screen
+  leaves off. An excess that rounds away at the digits shown (three in
+  millimetres, four in inches, two in degrees) now passes. Thanks to Jozkah.
+- **A minus tolerance typed equal to the plus stays put** (2026-11-08, issue
+  34). Typing − the same as + made the band read as symmetric, so the next
+  change to + dragged − along: +0.1 / −0.05, with − typed 0.1 and then +
+  typed 0.2, ended as ±0.2 and could pass a part that was out. A typed minus
+  is now kept as typed; one left empty still follows the plus. A typo in a
+  limit field goes back to the value held, instead of taking the limit or
+  the whole band off. Thanks to Jozkah.
+- **Emptying a number field no longer sets it to zero** (2026-11-08, issue
+  34). Clearing a field and leaving it committed 0: a section's offset or
+  angle, a shadow's play, an extended side. An emptied field, or one holding
+  a typo, now goes back to its value. Tabbing through the section's angle
+  no longer re-cuts the plane at the rounded figure. Thanks to Jozkah.
+- **The deviation map's sign holds against fixtures and far walls**
+  (2026-11-08, issue 34). Which way an open scan's normals point was settled
+  by a vote of all its points alike, so a fixture, or the far side of a
+  wall, scanned in large enough amounts turned every reading the wrong way
+  round. Points now vote by how close they lie to the reference.
+  Triangles of no area in the reference, as a CAD export leaves along a
+  seam, no longer turn the sign beside them. Thanks to Jozkah.
+- **An inside-out scan aligns** (2026-11-08, issue 34). A scan too open for
+  its winding to be settled could match nothing, or settle upside down on
+  the part's opposite faces, and still say "Aligned". The automatic best fit
+  now tries the scan wound both ways and keeps the one that places it, which
+  makes it about a sixth slower; a fit that matches no point says so instead
+  of reporting success. Thanks to Jozkah.
+- **A STEP opened with units asked comes in at its size** (2026-11-08, issue
+  34). A STEP states its own units and arrives in millimetres; opening one
+  with units "in", as an agent can, made it 25.4 times too big. Thanks to
+  Jozkah.
+- **Midplane of two tilted planes lies on their bisector** (2026-11-08,
+  issue 34). Between planes that are not parallel, the midplane passed
+  through the midpoint of the two patches, off the plane halfway between
+  them. Thanks to Jozkah.
+- **2D ΔX and ΔY follow the alignment** (2026-11-08, issue 34). On a sheet
+  aligned to a datum the point-to-point deltas still read along the image's
+  axes, unlike every coordinate beside them, and ΔY ran the wrong way on a
+  mirrored sheet. Thanks to Jozkah.
+- **STL files that write zero as −0 weld whole** (2026-11-08, issue 34).
+  −0.0 and 0.0 were taken for different corners, which left a crack along
+  every plane through zero. Thanks to Jozkah, and to Greg-J, whose pull
+  request 22 found it as well.
+
+## 0.9.10 — 2026-11-08
+
+- **A bore's cone point exports as a clean mesh** (2026-11-08, pull request
+  109). A cone closing to a point, as a drill leaves the end of a bore,
+  meshed with a triangle of no area at its apex, so an STL or 3MF of it had
+  an edge four triangles share, which slicers and mesh checkers call
+  non-manifold. The Reverse engineer's mesh export now leaves it out.
+  Thanks to martinfrancois.
+- **No "same region" warning for one profile picked twice on purpose**
+  (2026-11-08, pull request 110). Two cuts on one sketch that ask for its
+  region the same way, such as one hole at each end of a bar, no longer
+  warn that a junction came apart. Thanks to martinfrancois.
+- **Exports and the body check name the features that failed to build**
+  (2026-11-08, pull request 111). A failed feature leaves the bodies whole
+  without it, so they checked clean and exported as the part; the STL, 3MF
+  and STEP exports and the body check now say which features are missing.
+  Thanks to martinfrancois.
+- **A mirror warns that it turns a thread's hand** (2026-11-08, pull request
+  112). A right-handed thread mirrored comes out left-handed; the mirror's
+  row now says so and suggests copying the body with a 180° turn instead.
+  Thanks to martinfrancois.
+- **Huge scans turn smoothly** (2026-11-08, pull request 72). A scan of
+  more than 400,000 triangles is drawn from a coarser copy of itself while
+  the view turns, pans or zooms, and in full again once the view holds
+  still. Its colours, deviation map and paint stay on it, and picking and
+  measuring always use the full scan. Thanks to Jozkah.
+- **Deviation maps on the graphics card** (2026-11-08, pull request 73).
+  Where the browser offers WebGPU, a scan of 100,000 points or more finds
+  its nearest place on the reference on the graphics card, and the reading
+  itself is still taken on the processor, so the map is the same. Without
+  WebGPU it is measured as before. Thanks to Jozkah.
+- **Perspective view** (2026-11-08, pull request 43, issue 24). A button
+  beside Fit to view switches the 3D view between parallel (orthographic),
+  still the default and what measuring wants, and perspective. Picks,
+  marking and the readings follow whichever is on screen, the part keeps its
+  size at the orbit centre when you switch, and the choice is remembered in
+  the browser. Thanks to Jozkah.
+- **Development tools updated** (2026-11-08, pull request 30). The test
+  runner moves to Vitest 5 and the browser checks' puppeteer-core to 25.16,
+  which clears the security advisories npm reported against the
+  development dependencies. Nothing changes in the app. Thanks to Jozkah.
+- **One activity lamp for the whole app** (2026-11-08, pull request 113).
+  The status strip at the bottom left reads WORKING, with the step under
+  way beside it, whenever anything is busy: loading, fitting, aligning,
+  measuring, a Mesh Tools or Reverse engineer job, an export or an agent's
+  command. It shows a percentage only where the work measures one, and
+  goes back to READY when it is done. Errors still come first. Thanks to
+  Myuavbug66.
+- **Large scans use less memory** (2026-11-08, pull request 69). A
+  scan or reference over 256 MB is no longer held in the tab as a copy for
+  the whole session: ScanRuler keeps the file it was opened from and reads
+  it again to save a project, write a recovery checkpoint or restart a
+  worker. If such a file is changed, moved or deleted on disk in the
+  meantime, as a photogrammetry tool re-exporting in place does, saving
+  says so and asks to open it again. Smaller files are still kept as a copy,
+  so nothing on disk can get in the way of saving them. Thanks to Jozkah.
+- **A stricter security policy for the hosted app** (2026-11-08, pull
+  request 58). The site now sends a Content-Security-Policy and the usual
+  security headers: the page runs only its own scripts and cannot be framed
+  by another site, and only the CAD kernel's own worker may generate code.
+  three.js and React load as chunks of their own, which the browser keeps
+  across updates. The build checks pin the GitHub actions they use, and
+  AGENTS.md sums up the repository's rules for coding agents. Thanks to
+  Jozkah.
+- **Quicker taps, and an idle view that rests** (2026-11-08, pull request
+  98, issue 91). Deviation, the map, Split, the Section view, an element's
+  target and facing limit answer sooner, most of all on phones: work that
+  changes nothing is skipped, shaders are prepared while the app is idle,
+  the split and 2D views stay ready once opened, and the motion, the map
+  against an element and the scan's search tree are made in the background
+  worker. A view held still stops drawing after half a second and wakes on
+  the next touch, key or change, so a phone left on a part no longer runs
+  its graphics for nothing. Thanks to Jozkah.
+- **Wall thickness and deviation on every core** (2026-11-08, pull request
+  65). A wall-thickness map with a cone of rays or the sphere method, and a
+  deviation map measured without WebGPU, are shared out across several
+  helper workers when the scan is big enough to pay for starting them; a
+  small scan, the single-ray thickness and a deviation the GPU helps with
+  are measured as before. Every point is read by the same code either way,
+  so the maps are unchanged. The automatic alignment can share its passes
+  the same way where the page is cross-origin isolated. Thanks to Israel
+  Fernandes.
+- **Run ScanRuler in Docker** (2026-11-08, pull request 33).
+  `docker compose up -d --build` serves the app on port 8080 from an
+  unprivileged nginx container, with the same security policy as the hosted
+  app and no short-link file store unless one is given at build time. The
+  agent connection, scanruler-mcp, has a container of its own that the agent
+  starts in place of `npx`. It now ends when the agent closes its input, and
+  `SCANRULER_MCP_HOST` sets the address it listens on (still 127.0.0.1 by
+  default). See docs/docker.md. Thanks to Oliver Zimmermann.
+
+## 0.9.9 — 2026-11-08
+
+- **Horizontal and vertical dimensions in the sketch** (2026-11-08, issue
+  106). A dimension between two points or two circles' centres can now
+  measure only their ΔX or ΔY, as a drawing gives a hole's pitch: pull its
+  number above or below the two points for the horizontal distance, beside
+  them for the vertical one, anywhere else for the distance straight across.
+  The chip on its row switches it later. Thanks to SphaeroX.
+- **A line's middle and a circle's quadrants as points to constrain and
+  dimension** (2026-11-08, issue 103). The middle of a line, the centre of
+  an arc and the top, bottom, left and right of a circle or an arc light up
+  under the cursor and can be picked for Coincident and for a dimension, and
+  a drawn end snaps to them. The sketch also has a Point tool now. Thanks to
+  Leafy1.
+- **Trim in the sketch** (2026-11-08, issue 102). The Trim tool (T) takes
+  away the stretch of a line, an arc or a circle between the two nearest
+  places other pieces cross it, lit red under the cursor first. A piece
+  nothing crosses goes whole, a stretch from the middle leaves two pieces in
+  line, and a circle becomes an arc. The ends the cut moved are held on the
+  piece that cut them. Thanks to Leafy1.
+- **Tracking lines while drawing** (2026-11-08, issue 107). After the cursor
+  passes over an end, a centre, a middle or the origin, a dashed line runs
+  from it along X or Y, and a new point snaps onto it, or onto the crossing
+  of two such lines, to stand level or upright with it. Thanks to SphaeroX.
+- **Planes through three points, through a point square to a direction, and
+  through a bore's axis** (2026-11-08, issue 104). An agent can give a
+  sketch plane, a Cut by plane, a mirror or a body section as the plane
+  through three points (its normal by the right-hand rule, with a flip), as
+  a point and a normal, or as the plane through a cylinder's or a cone's
+  axis and a point. A compound chamfer is then one flat cut instead of a
+  ruled loft. Three points on one line are refused, with the reason. Thanks
+  to Leafy1.
+- **STLs exported from CAD are recognised, and a Densify tool readies them
+  for measuring** (2026-11-08, issue 42). The scan check now tells an STL
+  exported from CAD from a scan by its exactly flat facets, reports its
+  noise as 0, and says when its triangles are too long to fit on, with the
+  edge length to subdivide it to. Mesh Tools has a Densify tool that cuts
+  the triangles down to that length without moving the surface; the agent
+  has it as `mesh_densify`. The scan-to-CAD guide says how to work from such
+  a file, and `view_render { show: { map } }` now works in the Deviation
+  workspace too. Thanks to lpkralv for the test part and the measurements.
+- **Auto-align says when the face it squared to is an inside wall**
+  (2026-11-08, issue 77). On a housing whose largest flat face is a rib's
+  wall, not the flange it mates on, `align_auto` now says so, with how far
+  the part stands in front of that face, and points to aligning on the
+  mating face. The scan-to-CAD guide also says how to model a bowl-shaped
+  part whose inside is scanned: fit the inner skin and keep the wall
+  between, rather than shelling the outside. Thanks to hummcustom.
+- **Export mesh in Reverse engineer, at a resolution you choose**
+  (2026-11-08, issue 89). Beside Export body STEP, Export mesh writes the
+  visible bodies as an STL or a 3MF, meshed Draft, Normal, Fine or Finest,
+  so a print of curved faces comes out as smooth as you ask rather than as
+  the slicer meshes a STEP. The agent's mesh export takes the same choice.
+  When the part is under 2 mm across, the export says its scan was most
+  likely in metres. That was what made the reported part print faceted.
+  Thanks to DRiNVAD3R.
+- **A hidden element shows while you point at its row** (2026-11-08, issue
+  75). In 3D Measure's list, moving the pointer over an element's or a
+  section's row draws it on the part and lights it, hidden or not, so you
+  can find it. Nothing about it changes, and it goes away again when the
+  pointer leaves. Thanks to SteemSucker.
+- **Parameters show what they drive, and the important ones stay on top**
+  (2026-11-08, issue 21). Pointing at a parameter in Reverse engineer, or
+  typing in it, lights the features it drives in the list and their faces
+  on the part. A star marks a parameter as important: it is listed first,
+  kept in the saved project, and the agent is told which ones they are.
+  Thanks to Vergilcd.
+
+## 0.9.8 — 2026-11-08
 
 - **No spike in Fusion from a plane a hair off a cone's apex** (2026-11-08,
   issue 97). A wedge whose sides were meant to pass through a revolve's axis,
