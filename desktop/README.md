@@ -81,9 +81,15 @@ It opens an issue and stops in two cases:
 
   Resolve the conflict, push, and run the workflow again.
 
-- **Upstream changed its workflow files**, which GitHub doesn't let the automatic
-  token push. Click **Sync fork** on the repository's front page, then run
-  **Desktop release** under Actions.
+- **GitHub refused the push.** Click **Sync fork** on the repository's front
+  page, then run **Desktop release** under Actions.
+
+GitHub doesn't let the workflow's automatic token push changes to workflow files.
+When upstream changes its own workflows, the merge takes everything else and
+leaves those files as they are here. None of them builds the desktop app, so
+releases carry on. To have them follow upstream too, create a personal access
+token with the `workflow` scope and save it as the repository secret
+`UPSTREAM_SYNC_TOKEN`. Clicking **Sync fork** by hand also brings them up to date.
 
 GitHub pauses scheduled workflows after 60 days with no activity in a repository.
 If updates stop, re-enable the workflow under Actions.
