@@ -83,11 +83,13 @@ const ADOPT_MM = 1e-5
  *  it. */
 export const CACHE_BYTES = 96 * 2 ** 20
 
-/** How long a Combine may have taken, ms, for the builder to work out what
- *  its two bodies share on its own for the volume identity — another
- *  boolean as long again; past it the result is held to its bounds alone
- *  (booleanGuard.ts). */
-const IDENTITY_CHECK_MS = 1000
+/** How many faces a Combine's two bodies may have between them for the
+ *  builder to work out what they share on its own for the volume identity
+ *  — another boolean of the same size; past it the result is held to its
+ *  bounds alone (booleanGuard.ts). By the bodies, not by how long the
+ *  combine took: timed, the same project built differently on a slower
+ *  machine (issue 34). */
+const IDENTITY_CHECK_FACES = 600
 
 /** How many steps' play times are kept, the oldest let go first. */
 const PLAY_TIMES = 2000
@@ -335,28 +337,37 @@ export class Builder {
     if (!scan) return null
     const k = this.kernel
     const hit = emptyHit()
-    const mesh = k.mesh(shape, meshDeflection(diagonalOf(this.kernel, shape)) * 4)
+    // On a copy: a check at a chord of its own leaves the body's mesh alone.
+    const mesh = k.mesh(shape, meshDeflection(diagonalOf(this.kernel, shape)) * 4, undefined, { copy: true })
     const p = mesh.positions
     const tris = mesh.indices.length / 3
-    const every = Math.max(1, Math.floor(tris / SPLIT_SAMPLES))
     const areas = new Float64Array(tris)
     let whole = 0
-    for (let t = 0; t < tris; t += every) {
+    for (let t = 0; t < tris; t++) {
       const a = mesh.indices[t * 3] * 3, b = mesh.indices[t * 3 + 1] * 3, c = mesh.indices[t * 3 + 2] * 3
       const n = cross([p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]])
       areas[t] = Math.hypot(n[0], n[1], n[2]) / 2
       whole += areas[t]
     }
     if (!(whole > 0)) return 0
-    let on = 0
+    // About SPLIT_SAMPLES points over the whole surface, each standing for
+    // the same share of it: every triangle takes the points its running
+    // share of the area comes to — a large one several, a sliver one now
+    // and then. Not every k-th triangle past a few thousand: that dropped
+    // whole faces (a flat face is two triangles however large) and undid
+    // the weighting by area (issue 34).
+    const perArea = SPLIT_SAMPLES / whole
+    let due = 0
+    let hits = 0
     // What `leaveOut` leaves out counts neither way.
-    let read = 0
-    for (let t = 0; t < tris; t += every) {
+    let taken = 0
+    for (let t = 0; t < tris; t++) {
       if (!(areas[t] > 0)) continue
+      const before = Math.floor(due)
+      due += areas[t] * perArea
+      const count = Math.floor(due) - before
+      if (count === 0) continue
       const a = mesh.indices[t * 3] * 3, b = mesh.indices[t * 3 + 1] * 3, c = mesh.indices[t * 3 + 2] * 3
-      const count = Math.max(1, Math.round((SPLIT_SAMPLES * areas[t]) / whole))
-      let hits = 0
-      let taken = 0
       for (let i = 0; i < count; i++) {
         // The Halton points of bases 2 and 3, folded into the triangle: the
         // same points every build, spread evenly whatever their number.
@@ -372,10 +383,8 @@ export class Builder {
         taken++
         if (scan.closest(x, y, z, hit, tolerance)) hits++
       }
-      on += (areas[t] * hits) / count
-      read += (areas[t] * taken) / count
     }
-    return read > 0 ? on / read : 0
+    return taken > 0 ? hits / taken : 0
   }
 
   /** The box a trim cuts up: round the scan, grown a tenth each way, or
@@ -514,7 +523,7 @@ export class Builder {
     const box = k.extent(shape)
     const diagonal = Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2])
     const margin = 0.05 * diagonal + 1
-    const points = k.mesh(shape, meshDeflection(diagonal) * 4).positions
+    const points = k.mesh(shape, meshDeflection(diagonal) * 4, undefined, { copy: true }).positions
     const tools: Shape[] = []
     const made: Shape[] = []
     try {
@@ -829,14 +838,30 @@ export class Builder {
    *  skipped. With a `chord` the solids alone are meshed, to that chord
    *  and a tighter angle: the reference a report is measured against,
    *  where a sheet has no inside and the viewport's chord is too coarse. */
-  meshes(ids: readonly number[], chord?: number): KernelMesh[] {
+  /** A shape meshed to a chord and an angle as asked, coarser than the
+   *  viewport's too: OCCT keeps a shape's finer mesh when asked for a
+   *  coarser one, so a copy is meshed and let go (issue 89). The copy's
+   *  faces are not the body's: its triangles name none of them. */
+  private meshFresh(shape: Shape, chord: number, angle: number): KernelMesh {
+    const copy = this.kernel.copy(shape)
+    try {
+      return this.kernel.mesh(copy, chord, angle)
+    } finally {
+      this.kernel.release(copy)
+    }
+  }
+
+  /** The bodies meshed: to `chord` and `angle` when given — `fresh` for a
+   *  file, at that resolution whatever the viewport holds (meshFresh) — or
+   *  as the viewport has them. */
+  meshes(ids: readonly number[], chord?: number, angle = 0.1, fresh = false): KernelMesh[] {
     const k = this.kernel
     const out: KernelMesh[] = []
     for (const id of ids) {
       const b = this.bodyById(id)
       if (!b) continue
       if (chord !== undefined) {
-        if (!b.surface) out.push(k.mesh(b.shape, chord, 0.1))
+        if (!b.surface) out.push(fresh ? this.meshFresh(b.shape, chord, angle) : k.mesh(b.shape, chord, angle))
         continue
       }
       const bounds = k.extent(b.shape)
@@ -1916,12 +1941,14 @@ export class Builder {
    *  pick names — an edit merged or took away what they picked: said on
    *  the feature's row, while the rest is built. So is a region another
    *  extrude or revolve on the sketch picks too — two regions that ran into
-   *  one (samePick). */
+   *  one (samePick). Not when the two asked for the region alike — the
+   *  same pick, given the same way: the same profile cut at each end of a
+   *  bar is one region on purpose, and no junction let go to make it. */
   private notePicksLost(step: SolidStep, sketchOf: (id: number) => Sketch | undefined): void {
     const sketch = this.placed.has(step.sketchId) ? null : sketchOf(step.sketchId)
     const regions = sketch ? findRegions(sketch) : this.placed.has(step.sketchId) ? this.placedRegions(step.sketchId) : null
     if (!regions) return
-    const others = this.stepsInPlay.flatMap((o) => (o.id !== step.id && (o.kind === 'extrude' || o.kind === 'revolve') && o.sketchId === step.sketchId && !(o.kind === 'extrude' && o.faceProfile) ? [{ name: this.names.get(o.id) ?? `feature ${o.id}`, keys: o.regions, pick: o.regionPick }] : []))
+    const others = this.stepsInPlay.flatMap((o) => (o.id !== step.id && (o.kind === 'extrude' || o.kind === 'revolve') && o.sketchId === step.sketchId && !(o.kind === 'extrude' && o.faceProfile) && !askedAlike(o, step) ? [{ name: this.names.get(o.id) ?? `feature ${o.id}`, keys: o.regions, pick: o.regionPick }] : []))
     const taken = (keys: readonly string[], pick: SolidStep['regionPick']) => (pick ? regionsByPick(pick, regions) : null) ?? matchRegions(keys, regions)
     const same = samePick(this.names.get(step.id) ?? `feature ${step.id}`, taken(step.regions, step.regionPick), others.map((o) => ({ name: o.name, regions: taken(o.keys, o.pick) })))
     if (same) this.stepWarnings.push(same)
@@ -2191,7 +2218,10 @@ export class Builder {
       let r: T
       try {
         r = again()
-      } catch {
+      } catch (e) {
+        // A trap is no refusal: the kernel is broken, and no other way is
+        // played on it (issue 34).
+        if (isTrap(e) || k.trapped !== null) throw e
         // Refused this way too: the next way, or the failure as it was.
         continue
       }
@@ -2321,6 +2351,17 @@ export class Builder {
         }
       }
       case 'mirror': {
+        // A mirror turns a thread's hand: a right-handed one comes out
+        // left-handed in the copy, which no stock screw fits. Rarely meant,
+        // and nothing else shows it, so the row says so.
+        const before = this.stepsInPlay.findIndex((o) => o.id === step.id)
+        const threads = this.stepsInPlay.filter((o, i) => o.kind === 'thread' && o.body === step.body && (before < 0 || i < before))
+        if (threads.length > 0) {
+          const names = threads.map((t) => this.names.get(t.id) ?? `feature ${t.id}`)
+          const hands = new Set(threads.map((t) => (t.kind === 'thread' && t.leftHanded ? 'left' : 'right')))
+          const from = hands.size === 1 ? [...hands][0] : null
+          this.stepWarnings.push(`This mirrors ${names.join(', ')}: ${from ? `a ${from}-handed thread comes out ${from === 'right' ? 'left' : 'right'}-handed` : 'each thread comes out of the other hand'}${step.join ? ' on the mirrored half' : ' in the copy'}. To keep a thread's hand, copy the body with a 180° turn (moveBody) instead.`)
+        }
         let plane: PlaneGeometry
         if ('face' in step.plane) {
           const found = this.findFaces(step.body, [step.plane.face], step.id)
@@ -3158,9 +3199,9 @@ export class Builder {
       const body = this.bodyFor(step)
       if (body.surface) return null
       if (step.kind === 'offsetBody') return diagnoseOffset(this.kernel, step, body, { deadline: performance.now() + ms })
-      if (step.kind === 'shell') return diagnoseShell(this.kernel, this, step, body, { ms, perTry: 0 })
-      // The round that crashed is not tried again; a try that traps
-      // stops the diagnosis.
+      // The shell or the round that crashed is not tried again; a try that
+      // traps stops the diagnosis.
+      if (step.kind === 'shell') return diagnoseShell(this.kernel, this, step, body, { ms, perTry: 0 }, true)
       return diagnoseRound(this.kernel, this, step, body, { ms, perTry: 0 }, true)
     } catch {
       return null
@@ -3273,10 +3314,10 @@ export class Builder {
 
   /** A body of the last build by id with its mesh — to a chord, if one is
    *  given — or null for a body that is not there. */
-  meshById(id: number, chord?: number): { id: number; mesh: KernelMesh } | null {
+  meshById(id: number, chord?: number, angle = 0.1): { id: number; mesh: KernelMesh } | null {
     const b = this.bodyById(id)
     if (!b) return null
-    const mesh = chord !== undefined ? this.kernel.mesh(b.shape, chord, 0.1) : this.meshes([id])[0]
+    const mesh = chord !== undefined ? this.kernel.mesh(b.shape, chord, angle) : this.meshes([id])[0]
     return mesh ? { id: this.resolve(id), mesh } : null
   }
 
@@ -3870,7 +3911,6 @@ export class Builder {
       const tools = step.kind === 'boolean' ? this.toolFamily(step).map((id) => this.bodies.get(id)).filter((t): t is Body => t !== undefined) : []
       const intoBodies = [body, ...intoPieces.map((id) => this.bodies.get(id)).filter((b): b is Body => b !== undefined)]
       const volumes = step.kind === 'boolean' ? { body: intoBodies.reduce((v, b) => v + this.volumeOf(b.shape), 0), tool: tools.reduce((v, t) => v + this.volumeOf(t.shape), 0) } : null
-      const started = performance.now()
       const first = this.applyToBody(step)
       let whole = body.surface ? k.isSurface(first.shape) : k.isClosedSolid(first.shape)
       let result: typeof first | null = first
@@ -3890,7 +3930,7 @@ export class Builder {
         if (step.op === 'join' && toolsOf(step).length > 1) return { kind: 'join', parts: [...intoBodies, ...tools].map((b) => this.volumeOf(b.shape)), result: this.volumeOf(shape) }
         const kind = step.op === 'join' ? 'union' : step.op === 'cut' ? 'subtract' : 'intersect'
         let common: number | undefined
-        if (kind !== 'intersect' && tools.length === 1 && intoBodies.length === 1 && performance.now() - started < IDENTITY_CHECK_MS) {
+        if (kind !== 'intersect' && tools.length === 1 && intoBodies.length === 1 && k.faceCount(body.shape) + k.faceCount(tools[0].shape) <= IDENTITY_CHECK_FACES) {
           const shared = k.commonTracked(body.shape, tools[0].shape)
           common = this.volumeOf(shared.shape)
           k.release(shared.shape)
@@ -4823,4 +4863,12 @@ function radiusJump(varying: readonly VariableEdge[], at: readonly number[], all
         }
     }
   }
+}
+
+/** Whether two extrudes or revolves on one sketch asked for their regions
+ *  the same way: the same pick as given ("all", "largest", a point), or the
+ *  same keys where they were given by key. */
+function askedAlike(a: { regions: readonly string[]; regionPick?: unknown }, b: { regions: readonly string[]; regionPick?: unknown }): boolean {
+  if (a.regionPick !== undefined || b.regionPick !== undefined) return JSON.stringify(a.regionPick) === JSON.stringify(b.regionPick)
+  return a.regions.length === b.regions.length && a.regions.every((k, i) => k === b.regions[i])
 }

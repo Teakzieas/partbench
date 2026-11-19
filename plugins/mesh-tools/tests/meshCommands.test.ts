@@ -117,7 +117,7 @@ describe('cleaning a scan up through the commands', () => {
     expect((await refused('mesh.inspect')).code).toBe('no_scan')
     const mesh = listCommands().filter((c) => c.name.startsWith('mesh.'))
     expect(mesh.map((c) => c.name)).toEqual(
-      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.smooth', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
+      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.smooth', 'mesh.densify', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
     )
     for (const c of mesh) {
       const w = schemaWeight(c.input)
@@ -206,6 +206,24 @@ describe('cleaning a scan up through the commands', () => {
     expect(useMeshTools.getState().copyTriangles).toBeNull()
     expect(undoLabels().at(-1)).toBe('Agent: use the edited mesh for analysis')
   }, 120_000)
+
+  it('densifies a CAD box of long triangles to an edge length, its volume and closure kept, one step', async () => {
+    await open('cad.stl', cuboid([-10, -10, -10], [10, 10, 10], 1))
+    useHistory.setState({ past: [], future: [] })
+    const qa = await run<{ tessellation?: { sparse: boolean; densifyTo?: number } }>('scan.qa', { axis: 'z' })
+    expect(qa.tessellation?.sparse).toBe(true)
+    // A hundredth of the cube's 35 mm across, on a round number.
+    const to = qa.tessellation!.densifyTo!
+    expect(to).toBe(0.2)
+    const dense = await run<EditAnswer>('mesh.densify', { maxEdge: to })
+    expect(dense.edit).toMatchObject({ kind: 'densify', text: 'Densified to edges under 0.2 mm' })
+    expect(dense.report.longest).toBeLessThanOrEqual(to + 1e-9)
+    expect(dense.mesh).toMatchObject({ working: 'edited copy', open: 0, bad: 0 })
+    expect(dense.mesh.triangles).toBeGreaterThan(6 * 2 * 100 * 100)
+    expect(dense.mesh.volume).toBeCloseTo(8000, 3)
+    expect(useMeshTools.getState().tool).toBe('densify')
+    expect(undoLabels()).toEqual(['Agent: densify'])
+  })
 
   it('flips a part inside-out and back, the whole of it and a face, a step each', async () => {
     await open('cube.stl', cuboid([-10, -10, -10], [10, 10, 10], 4))
@@ -522,5 +540,37 @@ describe('a wrap', () => {
     expect(undoLabels()).toEqual([])
     const grown = await run<Wrapped>('mesh.wrap', { gap: 1, grow: 0.5 })
     expect(grown.wrap.shells).toBe(1)
+  }, 60_000)
+})
+
+describe('a region "marked" on screen', () => {
+  it('is taken off the edited copy only while the copy is what is on screen', async () => {
+    await open('box.stl', cuboid([-10, -10, -10], [10, 10, 10], 6))
+    useHistory.setState({ past: [], future: [] })
+    // The first edit makes the copy.
+    await run('mesh.delete_marked', { region: { sphere: { center: [0, 0, 10], radius: 5 }, facing: [0, 0, 1] } })
+    expect(useMeshTools.getState().copyTriangles).not.toBeNull()
+    const steps = undoLabels().length
+
+    // A stand-in for the viewport: a marking of three vertices, on whichever
+    // mesh is in the scan's place.
+    let onCopy = false
+    const scene = { showingEdited: () => onCopy, paintedVertices: () => Uint32Array.of(0, 1, 2) }
+    const ref = headless.session.sceneRef as { current: unknown }
+    ref.current = scene
+    try {
+      // Another workspace on screen shows the scan in use: its vertex
+      // numbers would land on other vertices of the copy.
+      const wrong = await refused('mesh.delete_marked', { region: 'marked' })
+      expect(wrong.code).toBe('invalid_state')
+      expect(wrong.message).toMatch(/scan in use, not on the edited copy/)
+      expect(undoLabels().length).toBe(steps)
+
+      onCopy = true
+      await run('mesh.delete_marked', { region: 'marked' })
+      expect(undoLabels().length).toBe(steps + 1)
+    } finally {
+      ref.current = null
+    }
   }, 60_000)
 })
